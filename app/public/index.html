@@ -6,6 +6,7 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="sha256.js"></script>
 <style>
   :root {
     --bg: #f3f3ee; --card: #ffffff; --card-2: #f0f0e8; --line: #e4e4da;
@@ -322,7 +323,7 @@ async function idbDelete(fileId) {
 
 async function persistToCache(fileId, entry) {
   try {
-    await idbPut(fileId, { fileId, name: entry.name, mime: entry.mime, blob: entry.blob, pwHash: entry.pwHash || null, addedAt: Date.now() });
+    await idbPut(fileId, { fileId, name: entry.name, mime: entry.mime, blob: entry.blob, hash: entry.hash, pwHash: entry.pwHash || null, addedAt: Date.now() });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
     log(`Cached "${entry.name}" on this device - reopening this page re-seeds it instantly, no re-download.`);
   } catch (e) {
@@ -401,6 +402,12 @@ async function reseedFromCache(fileId) {
     renderLibrary();
     return;
   }
+  // Once a link has expired, somebody else can use its name for another file.
+  if (!await isSharedFile(info, store.get(fileId))) {
+    log(`Not re-seeding "${store.get(fileId).name}" - this link is for a different file now. Yours stays in your local cache.`, true);
+    renderLibrary();
+    return;
+  }
   try {
     const { slot } = await claimSeederSlot(fileId);
     log(`Mesh: re-seeding "${store.get(fileId).name}" from cache as slot ${slot} - no re-download, no original sender needed.`);
@@ -413,7 +420,7 @@ async function reseedFromCache(fileId) {
 async function restoreLibrary() {
   let cached = [];
   try { cached = await idbAll(); } catch (e) { log(`Local cache unavailable: ${e.message || e}`, true); }
-  for (const entry of cached) store.set(entry.fileId, { name: entry.name, mime: entry.mime, blob: entry.blob, pwHash: entry.pwHash || null });
+  for (const entry of cached) store.set(entry.fileId, { name: entry.name, mime: entry.mime, blob: entry.blob, hash: entry.hash, pwHash: entry.pwHash || null });
   renderLibrary();
   if (cached.length) {
     log(`Restored ${cached.length} file${cached.length === 1 ? '' : 's'} from this device's cache.`);
@@ -667,7 +674,26 @@ function promptPassword() {
   });
 }
 
-async function completeReceive(fileId, entry, pwHash, sourceLabel) {
+// The person who made the link left the file's fingerprint with the registry. Links
+// from before that have none, and neither do links made without the registry.
+async function isSharedFile(info, entry, onProgress) {
+  if (!info.sha256) return true;
+  entry.hash = entry.hash || await MeshareHash.hashBlob(entry.blob, onProgress);
+  return MeshareHash.fingerprint(entry.hash, entry.pwHash) === info.sha256;
+}
+
+// Throws if this isn't the file that was shared. Until it has passed, nothing is
+// saved, opened or passed on.
+async function checkReceived(info, entry) {
+  const ok = await isSharedFile(info, entry, part => {
+    $('r-status').textContent = `checking the file… ${Math.floor(part * 100)}%`;
+  });
+  if (!ok) throw new Error(WRONG_FILE);
+  log(info.sha256 ? 'Fingerprint matches the file that was shared.' : 'This link has no fingerprint to compare with.');
+}
+const WRONG_FILE = 'this is not the file that was shared';
+
+async function completeReceive(fileId, entry, info, sourceLabel) {
   store.set(fileId, entry);
   persistToCache(fileId, entry);
   $('r-name').textContent = entry.name;
@@ -682,7 +708,7 @@ async function completeReceive(fileId, entry, pwHash, sourceLabel) {
   try { isSite = entry.blob.size >= 8 && await entry.blob.slice(0, 8).text() === SITE_MAGIC; } catch {}
   if (!isSite) save.click();
   $('r-dot').className = 'dot on';
-  $('r-status').textContent = isSite ? 'site received - verified' : 'download complete - verified';
+  $('r-status').textContent = (isSite ? 'site received' : 'download complete') + (info.sha256 ? ' - same file as the sender\'s' : '');
   log(`Transfer source: ${sourceLabel}.`);
   try {
     const { slot } = await claimSeederSlot(fileId);
@@ -939,6 +965,7 @@ async function startReceive(fileId) {
   // paying for a fresh handshake. peer.destroy() clears the rest on success.
   for (const [m, c] of race.conns) if (c && !c.open) { try { c.close(); } catch {} }
 
+  let wrongFiles = 0;
   for (const n of race.order) {
     const sid = slotName(fileId, n);
     // Reuse the channel the race already opened; only dial again for slots
@@ -963,12 +990,13 @@ async function startReceive(fileId) {
       if (!info.unknown && info.kind === 'site') {
         try {
           const entry = await fetchSiteProgressive(conn, fileId, info, pwHash);
+          await checkReceived(info, entry);
           conn.close(); peer.destroy();
           livePeers.delete(key); renderPeers();
-          await completeReceive(fileId, entry, pwHash, `⚡ live P2P mesh (slot ${n}, per-asset ranges + dedupe cache)`);
+          await completeReceive(fileId, entry, info, `⚡ live P2P mesh (slot ${n}, per-asset ranges + dedupe cache)`);
           return;
         } catch (e) {
-          if (String(e.message).includes('password')) throw e;
+          if (String(e.message).includes('password') || e.message === WRONG_FILE) throw e;
           log(`Progressive site fetch failed (${e.message}) - falling back to classic transfer.`, true);
         }
       }
@@ -979,10 +1007,11 @@ async function startReceive(fileId) {
         $('r-progress').value = inc.received / inc.size;
         const e = livePeers.get(key); if (e) { e.bytes = inc.received; if (inc.received % (1 << 20) < 16384) renderPeers(); }
       });
+      entry.pwHash = pwHash;
+      await checkReceived(info, entry);
       conn.close(); peer.destroy();
       livePeers.delete(key); renderPeers();
-      entry.pwHash = pwHash;
-      await completeReceive(fileId, entry, pwHash, `⚡ live P2P mesh (seeder slot ${n})`);
+      await completeReceive(fileId, entry, info, `⚡ live P2P mesh (seeder slot ${n})`);
       return;
     } catch (e) {
       livePeers.delete(key); renderPeers();
@@ -993,6 +1022,7 @@ async function startReceive(fileId) {
         $('pw-input').value = '';
         return startReceive(fileId);
       }
+      if (e.message === WRONG_FILE) wrongFiles++;
       log(`Download from slot ${n} failed: ${e.message} - trying next seeder.`, true);
     }
   }
@@ -1026,7 +1056,8 @@ async function startReceive(fileId) {
       }
       if (received !== info.size) throw new Error(`size mismatch: got ${received} of ${info.size} bytes`);
       const entry = { name: info.fileName, mime: info.mime, blob: new Blob(chunks, { type: info.mime }), pwHash };
-      await completeReceive(fileId, entry, pwHash, '☁️ R2 BACKUP FALLBACK - no live seeders were online; this tab now re-seeds it into the mesh');
+      await checkReceived(info, entry);
+      await completeReceive(fileId, entry, info, '☁️ R2 BACKUP FALLBACK - no live seeders were online; this tab now re-seeds it into the mesh');
       return;
     } catch (e) {
       $('r-dot').className = 'dot err';
@@ -1036,7 +1067,10 @@ async function startReceive(fileId) {
   }
 
   $('r-dot').className = 'dot err';
-  $('r-status').textContent = 'no seeders online - this file is currently unavailable';
+  $('r-status').textContent = wrongFiles
+    ? 'what people offered here is not the file that was shared, so nothing was saved'
+    : 'no seeders online - this file is currently unavailable';
+  if (wrongFiles) return log(`Refused ${wrongFiles} cop${wrongFiles === 1 ? 'y' : 'ies'} with a different fingerprint. Ask the sender to open their tab again.`, true);
   if (info.unknown) $('r-name').textContent = `file ${fileId}`;
   log(`No reachable seeders for ${fileId} (checked all ${MESHARE.maxSlots} slots)${info.unknown ? '' : ' and no R2 backup exists'}.`, true);
 }
@@ -1074,12 +1108,20 @@ $('share-btn').onclick = async () => {
   // Slugify whatever the user typed: spaces/punctuation -> dashes.
   const wantName = $('share-name').value.trim().toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
-  let fileId;
+  let fileId, sha256;
+  try {
+    sha256 = await MeshareHash.hashBlob(file, part => {
+      if (file.size > 32 * 1024 * 1024) $('share-btn').textContent = `Reading ${Math.floor(part * 100)}%`;
+    });
+  } catch (e) {
+    $('share-btn').disabled = false;
+    return shareMsg(`Could not read the file: ${e.message || e}`, true);
+  } finally { $('share-btn').textContent = 'Create link'; }
   try {
     const res = await fetch(`${MESHARE.apiBase}/api/shares`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: file.name, size: file.size, mime: file.type, kind, name: wantName || undefined })
+      body: JSON.stringify({ fileName: file.name, size: file.size, mime: file.type, kind, sha256, name: wantName || undefined })
     });
     // A taken/invalid name must NOT silently fall back to a random id - tell the user.
     if (res.status === 409 || res.status === 400) {
@@ -1097,7 +1139,7 @@ $('share-btn').onclick = async () => {
     fileId = newFileId();
     log(`Registry unreachable (${e.message || e}) - sharing in legacy mode: no expiry/revocation, P2P only.`, true);
   }
-  store.set(fileId, { name: file.name, mime: file.type, blob: file });
+  store.set(fileId, { name: file.name, mime: file.type, blob: file, hash: sha256 });
   try {
     const { slot } = await claimSeederSlot(fileId);
     const link = `${location.origin}/#${fileId}`;

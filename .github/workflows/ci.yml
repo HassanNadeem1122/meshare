@@ -35,6 +35,8 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm test
+      - name: Website and registry
+        run: node --test app/test/*.test.js
       - name: Live rooms
         run: |
           node app/public/heartbeat-detector.test.js

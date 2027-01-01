@@ -30,6 +30,7 @@ Links you make with the command go to the public site. Use `--expires 1` while y
 
 ```sh
 cd cli && npm test && cd ..
+node --test app/test/*.test.js
 node app/public/heartbeat-detector.test.js
 node app/public/retry-scheduler.test.js
 node research/ormap-cells/ormap.test.js

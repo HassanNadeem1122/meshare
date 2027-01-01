@@ -31,7 +31,9 @@ If the download breaks off, the browser goes on to the next place.
 
 ## Sending it
 
-The file goes through a WebRTC data channel in pieces of 16 KB. The sender waits when more than 4 MB is queued, so a slow receiver doesn't fill up memory. At the end the receiver compares the number of bytes.
+The file goes through a WebRTC data channel in pieces of 16 KB. The sender waits when more than 4 MB is queued, so a slow receiver doesn't fill up memory. At the end the receiver compares the number of bytes, then the file's SHA-256 fingerprint with the one the sender left at the registry. If they differ, the copy is thrown away and the browser tries the next place.
+
+Up to 64 MB the browser works out the fingerprint by itself. It needs the whole file in memory for that, so bigger files go through [`sha256.js`](../app/public/sha256.js) in parts of 4 MB. The same code takes about 25 seconds for 1 GB in Node on my laptop, and the page shows how far it is.
 
 Most home networks allow a direct connection. If one doesn't, the browsers use a TURN relay. The relay passes on encrypted data and can't read it.
 
@@ -62,6 +64,7 @@ Folders called `node_modules` and anything that starts with a dot are left out.
 The Worker in [`app/src/worker.js`](../app/src/worker.js) keeps one record for each link:
 
 - the file's name, size and type
+- its SHA-256 fingerprint, mixed with the password if there is one
 - when it was made, when it expires and whether it was turned off
 - a SHA-256 fingerprint of the password, if there is one
 - a secret token that lets you turn the link off, also kept in `.meshare/shares.json` in your home folder

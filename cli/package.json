@@ -6,7 +6,7 @@
     "meshare": "cli.js"
   },
   "scripts": {
-    "test": "node --test test/flags.test.js test/local-server.test.js"
+    "test": "node --test test/flags.test.js test/local-server.test.js test/fingerprint.test.js"
   },
   "files": [
     "cli.js",

@@ -4,6 +4,7 @@ Versions are the ones on [npm](https://www.npmjs.com/package/meshare). The websi
 
 ## Unreleased
 
+- **Added:** A new link carries the file's fingerprint, and the receiver refuses a copy that differs from your file.
 - **Changed:** A misspelled option stops the command. Before, `--pasword secret` shared the file without a password and said nothing. An option without its value is an error too.
 - **Security:** Other websites can no longer read the file from the local page while you share it.
 - **Added:** `meshare --help` and `meshare --version`.

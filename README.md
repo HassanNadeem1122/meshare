@@ -67,14 +67,14 @@ npx meshare site examples/bounce-demo
 2. Your friend's browser knocks on all 8 and downloads from whoever answers first.
 3. When it's done, that browser takes a free place too.
 
-The file itself moves over [WebRTC](https://webrtc.org), which is what video calls in the browser use, and it's encrypted on the way. A small Cloudflare Worker remembers the name, the expiry date and the password's fingerprint. It never gets the file. [HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) has the details and the other services involved.
+The file itself moves over [WebRTC](https://webrtc.org), which is what video calls in the browser use, and it's encrypted on the way. A small Cloudflare Worker remembers the file's name, size and fingerprint, the expiry date and the password's fingerprint. It never gets the file. [HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) has the details and the other services involved.
 
 ## Before you use it
 
 - If everyone closes their tab, the file can't be downloaded until one of them opens it again. Browsers don't let a closed tab send anything.
 - You can turn off a link, but not take back a copy someone already has.
 - A password keeps out people who only have the link. It doesn't encrypt the file on anyone's computer.
-- Somebody who downloaded a file is trusted to pass on the same one. [SECURITY.md](SECURITY.md) explains what that means, so don't use this for anything secret.
+- A new link refuses a copy that differs from your file. Older links can't check that. [SECURITY.md](SECURITY.md) has the limits, and I still wouldn't use this for anything secret.
 - Browsers find each other through [PeerJS's](https://peerjs.com) free server, and nobody promises that it stays up.
 - On strict office or school networks the file goes through a relay, which has 500 MB a month for everyone.
 - The web page keeps the file in memory. For very large ones, send from the terminal.
