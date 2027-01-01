@@ -161,10 +161,20 @@ if (!stat.isFile()) { console.error(RED(`meshare: not a file: ${absPath}`)); pro
 const fileName = siteInfo ? `${siteInfo.siteName}.mshare` : path.basename(absPath);
 const pwHash = flags.password ? crypto.createHash('sha256').update(String(flags.password)).digest('hex') : null;
 
-async function registerShare() {
+// The receiver compares this with what arrives. With a password it is mixed with
+// that, see fingerprint() in app/public/sha256.js.
+async function fingerprint() {
+  const sum = crypto.createHash('sha256');
+  for await (const part of fs.createReadStream(absPath)) sum.update(part);
+  const hash = sum.digest('hex');
+  return pwHash ? crypto.createHash('sha256').update(`${pwHash}:${hash}`).digest('hex') : hash;
+}
+
+async function registerShare(sha256) {
   const body = {
     fileName,
     size: stat.size,
+    sha256,
     mime: 'application/octet-stream',
     kind: siteInfo ? 'site' : 'file',
     expiresDays: flags.expires !== undefined ? Number(flags.expires) : 7,
@@ -273,9 +283,12 @@ function openBrowser(url) {
 }
 
 (async () => {
-  let reg;
+  let reg, sha256;
+  if (stat.size > 256 * 1024 * 1024) console.log(DIM('  reading the file…'));
+  try { sha256 = await fingerprint(); }
+  catch (e) { console.error(RED(`meshare: can't read the file: ${e.message}`)); process.exit(1); }
   try {
-    reg = await registerShare();
+    reg = await registerShare(sha256);
   } catch (e) {
     if (flags.name || flags.id) {
       console.error(RED(`✖ could not register the custom name (registry error: ${e.message}). Not sharing under an unreserved name - try again or drop --name.`));

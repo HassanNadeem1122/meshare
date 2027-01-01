@@ -1,5 +1,5 @@
 // meshare share registry + R2 backup fallback.
-// KV (SHARES): meta/<fileId> JSON - name, size, expiry, revoked, passwordHash, ownerToken.
+// KV (SHARES): meta/<fileId> JSON - name, size, sha256, expiry, revoked, passwordHash, ownerToken.
 // R2 (BUCKET, optional until enabled): files/<fileId> blob backup.
 // Static app assets are served via the ASSETS binding for non-/api/ routes.
 
@@ -61,6 +61,7 @@ function json(obj, status = 200, extra = {}) {
 }
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{2,39}$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 function randomId(len = 8) {
@@ -103,6 +104,10 @@ export default {
         if (!body.fileName || !Number.isFinite(body.size)) {
           return json({ error: 'fileName and size are required' }, 400);
         }
+        // Older senders don't have it. A broken one would make every download fail.
+        if (body.sha256 && !(typeof body.sha256 === 'string' && SHA256_RE.test(body.sha256))) {
+          return json({ error: 'sha256 must be 64 lowercase hex digits' }, 400);
+        }
         let id;
         if (body.name) {
           id = String(body.name).toLowerCase();
@@ -133,6 +138,7 @@ export default {
           kind: body.kind === 'site' ? 'site' : 'file',
           fileName: String(body.fileName).slice(0, 200),
           size: body.size,
+          sha256: body.sha256 || null,
           mime: String(body.mime || 'application/octet-stream').slice(0, 100),
           createdAt: Date.now(),
           expiresAt: expiresDays === 0 ? Date.now() : Date.now() + expiresDays * 86400000,
@@ -162,6 +168,7 @@ export default {
           kind: meta.kind || 'file',
           fileName: meta.fileName,
           size: meta.size,
+          sha256: meta.sha256 || null,
           mime: meta.mime,
           status,
           hasPassword: !!meta.passwordHash,
