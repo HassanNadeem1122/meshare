@@ -79,18 +79,27 @@ test('5 watchers, same distance, under plain polling: old scheduler bunches ever
 });
 
 test('the actual fix requires firing on the computed time, not the next poll tick', () => {
+  // A wait is random between C1*d and (C1+C2)*d, so 60 can land after 100 by
+  // chance. With the same draw for everyone only the distance decides.
   const distances = [20, 60, 100, 200, 400];
-  const fireTimes = distances.map(d => simulateFirstAttempt(StaggeredRetry, d, { C1: 1, C2: 1 }));
-  console.log(`  [true-timing] distances: ${distances.join(', ')}`);
-  console.log(`  [true-timing] computed fire times: ${fireTimes.join(', ')}`);
-
-  const spread = Math.max(...fireTimes) - Math.min(...fireTimes);
-  console.log(`  [true-timing] spread across watchers: ${spread}ms (all would land in the same 250ms window if unstaggered)`);
-
-  for (let i = 1; i < fireTimes.length; i++) {
-    assert.ok(fireTimes[i] > fireTimes[i - 1], `distance ${distances[i]} should fire after distance ${distances[i - 1]}`);
+  for (const draw of [0, 0.5, 0.999]) {
+    const fireTimes = distances.map(d => simulateFirstAttempt(StaggeredRetry, d, { C1: 1, C2: 1, rand: () => draw }));
+    console.log(`  [true-timing] draw ${draw}, fire times: ${fireTimes.join(', ')}`);
+    for (let i = 1; i < fireTimes.length; i++) {
+      assert.ok(fireTimes[i] > fireTimes[i - 1], `distance ${distances[i]} should fire after distance ${distances[i - 1]}`);
+    }
+    const spread = fireTimes.at(-1) - fireTimes[0];
+    assert.ok(spread > COLLISION_WINDOW_MS, 'staggered fire times should spread well beyond one collision window');
   }
-  assert.ok(spread > COLLISION_WINDOW_MS, 'staggered fire times should spread well beyond one collision window');
+});
+
+test('a random wait stays between one and two times the distance', () => {
+  for (const d of [20, 60, 100, 200, 400]) {
+    for (let i = 0; i < 1000; i++) {
+      const at = simulateFirstAttempt(StaggeredRetry, d, { C1: 1, C2: 1 });
+      assert.ok(at >= d && at <= 2 * d, `distance ${d} waited ${at}`);
+    }
+  }
 });
 
 test('null control: at equal distance with C2=0, staggering degenerates to the same fixed wait, no phantom spread', () => {

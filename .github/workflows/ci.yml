@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# PowerShell only looks at the last command of a step, so an earlier failure
+# would go unnoticed on Windows. Bash stops at the first one.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     name: Node ${{ matrix.node }} on ${{ matrix.os }}
