@@ -27,11 +27,14 @@ const DIM = s => `\x1b[2m${s}\x1b[0m`;
 const BOLD = s => `\x1b[1m${s}\x1b[0m`;
 const RED = s => `\x1b[91m${s}\x1b[0m`;
 
-function usage(code) {
-  console.error(`usage: meshare <file> [--name custom-name] [--expires days] [--password secret]
+const USAGE = `usage: meshare <file> [--name custom-name] [--expires days] [--password secret]
                [--backup] [--no-open] [--port N]
        meshare site <folder> [same flags]   host a small static site P2P
-       meshare revoke <fileId>`);
+       meshare revoke <fileId>
+       meshare --help | --version`;
+
+function usage(code) {
+  (code ? console.error : console.log)(USAGE);
   process.exit(code);
 }
 
@@ -85,14 +88,24 @@ function buildSiteBundle(folderAbs) {
 }
 
 // ── arg parsing ─────────────────────────────────────────────────────────────
+// Anything not listed here stops the command. A misspelled --password used to be
+// ignored, and the file went out without one.
 const VALUE_FLAGS = new Set(['--name', '--expires', '--password', '--port', '--id']);
+const SWITCHES = new Set(['--backup', '--no-open']);
 const argv = process.argv.slice(2);
 const flags = {};
 const positional = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
-  if (VALUE_FLAGS.has(a)) { flags[a.slice(2)] = argv[++i]; }
-  else if (a.startsWith('--')) { flags[a.slice(2)] = true; }
+  if (a === '--help' || a === '-h') usage(0);
+  if (a === '--version' || a === '-v') { console.log(require('./package.json').version); process.exit(0); }
+  if (VALUE_FLAGS.has(a)) {
+    const value = argv[++i];
+    if (!value || value.startsWith('--')) { console.error(RED(`meshare: ${a} needs a value`)); process.exit(1); }
+    flags[a.slice(2)] = value;
+  }
+  else if (SWITCHES.has(a)) { flags[a.slice(2)] = true; }
+  else if (a.startsWith('-')) { console.error(RED(`meshare: unknown option ${a}`)); usage(1); }
   else positional.push(a);
 }
 
