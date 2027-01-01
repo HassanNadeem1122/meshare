@@ -8,14 +8,14 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/pass-it-on-still.png">
-  <img src="docs/img/pass-it-on.gif" alt="You send a picture of an owl to two friends and close your tab. They pass it on to four more people." width="100%">
+  <img src="docs/img/pass-it-on.gif" alt="You send a file to four friends and close your tab. They pass it on without you until 40 people have it, and no server has a copy." width="100%">
 </picture>
 
 ## What is meshare?
 
-meshare sends a file from your browser to someone else's. You get a link, they open it, and the file goes from your computer to theirs. Nobody installs anything or makes an account.
+meshare sends files that keep spreading after you leave. You get a link, a friend opens it, and the file goes from your browser straight to theirs. Then they pass it on to the next person. Up to eight people can pass on a file at the same time.
 
-Whoever downloads the file can pass it on to the next person. So once one friend has it, you can close your tab and the link still works, for as long as somebody has it open.
+So once one friend has the file you can close your tab. The link works for as long as somebody has it open. No server keeps a copy, and nobody installs anything or makes an account.
 
 It does the same for small websites and games. You share a folder and people play it straight from the link.
 
