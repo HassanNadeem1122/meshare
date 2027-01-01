@@ -3,6 +3,7 @@
 Say you share `photo.jpg` under the name `beach`, and Anna opens the link.
 
 ```mermaid
+%%{init: {"theme": "neutral"}}%%
 sequenceDiagram
     participant You
     participant R as Registry (Worker)
