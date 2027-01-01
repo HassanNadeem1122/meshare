@@ -1,38 +1,29 @@
 # meshare
 
-P2P file sharing where every downloader becomes a server.
+Send a file straight from your computer to someone's browser. They open a link and don't install anything. After that they can pass it on, so you can close your tab.
 
-```
-npx meshare ./photo.jpg
-```
-
-You get a link and a QR code (link is auto-copied). Anyone who opens the link downloads the file straight from you over WebRTC - nothing to install - and their browser tab immediately starts seeding it to the next person. Close your terminal: as long as any recipient still has the page open (or reopens it later - files are cached), the file stays alive.
-
-## Usage
-
-```
-meshare <file>                     share a file (random link)
-meshare <file> --name launch-kit   human-readable link: .../#launch-kit
-meshare <file> --expires 3         link expires in 3 days (default 7)
-meshare <file> --password s3cret   recipients must enter the password
-meshare revoke <id>                kill a link you created, for everyone
+```sh
+npx meshare photo.jpg
 ```
 
-Other flags: `--no-open` (don't auto-open the seeder tab), `--port N`, `--backup` (upload a cloud backup copy, off by default).
+You get a link and a QR code, and a browser tab opens that does the sending. You need Node.js 18 or newer.
 
-## How it works
+| Command | What it does |
+|---|---|
+| `meshare <file>` | Share a file |
+| `meshare site <folder>` | Share a small website or game, up to 20 MB and 500 files |
+| `meshare revoke <id>` | Turn off a link you made on this computer |
 
-- Transfers are WebRTC data channels (direct when possible, TURN relay through strict NATs).
-- Seeders register under deterministic IDs on the signaling network; recipients probe them and download from the first that answers, then join the seeder pool themselves.
-- The CLI has no WebRTC (Node limitation), so it opens a local browser tab that does the seeding and reports live peer/transfer counts back to your terminal.
-- Share names, expiry, revocation and passwords are enforced by a small Cloudflare Worker registry.
+| Option | What it does |
+|---|---|
+| `--name launch-kit` | Pick the end of the link yourself |
+| `--expires 3` | Days until the link stops working. It's 7 if you don't say |
+| `--password secret` | Ask for a password before the download |
+| `--no-open` | Don't open the browser tab. The address is printed instead |
+| `--port 8080` | Use this port for the local page |
 
-## Honest limitations
+Two things to know. If everyone closes their tab, the file can't be downloaded until one of them opens it again. And you can turn off a link, but not take back a copy someone already has.
 
-- A fully closed browser tab cannot seed (browser platform constraint). Reopening re-seeds instantly from local cache.
-- If every seeder is offline at once, the file is unavailable until one returns - backup storage is planned.
-- Signaling currently uses PeerJS's free public server (no uptime SLA).
+[How it works, its limits and the code](https://github.com/HassanNadeem1122/meshare)
 
-Full docs: https://github.com/HassanNadeem1122/meshare
-
-MIT © Hassan Nadeem
+MIT license
