@@ -1,0 +1,28 @@
+name: Something doesn't work
+description: A link that won't open, a download that stops, a crash, or a mistake in the docs.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The command or the steps. Leave out links and passwords that still work.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The connection log
+      description: It's at the bottom of the web page. Copy the last lines if the download was the problem.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: meshare 1.0.2, Node 22, Chrome 143, Windows 11
