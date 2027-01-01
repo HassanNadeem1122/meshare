@@ -5,6 +5,9 @@
   "bin": {
     "meshare": "cli.js"
   },
+  "scripts": {
+    "test": "node --test test/flags.test.js test/local-server.test.js"
+  },
   "files": [
     "cli.js",
     "seeder.html"
