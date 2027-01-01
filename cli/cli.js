@@ -209,30 +209,36 @@ async function uploadBackup(fileId, ownerToken) {
 let lastStatus = null;
 let meta = null;
 
+// Only the seeder tab may read from this server. It has the same origin, so it
+// needs no CORS header, and without one a browser keeps other sites out. The
+// Host check stops a site that points its own domain name at 127.0.0.1.
 const server = http.createServer((req, res) => {
-  const cors = { 'Access-Control-Allow-Origin': '*' };
+  const { port } = server.address();
+  if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(req.headers.host)) {
+    res.writeHead(403); res.end('forbidden'); return;
+  }
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/_seeder') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(fs.readFileSync(path.join(__dirname, 'seeder.html')));
   } else if (url.pathname === '/_meta') {
-    res.writeHead(200, { 'Content-Type': 'application/json', ...cors });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(meta));
   } else if (url.pathname === '/_file') {
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': stat.size, ...cors });
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': stat.size });
     fs.createReadStream(absPath).pipe(res);
   } else if (url.pathname === '/_status' && req.method === 'POST') {
     let body = '';
     req.on('data', c => { body += c; });
     req.on('end', () => {
       try { onStatus(JSON.parse(body)); } catch {}
-      res.writeHead(204, cors); res.end();
+      res.writeHead(204); res.end();
     });
   } else if (url.pathname === '/_status') {
-    res.writeHead(200, { 'Content-Type': 'application/json', ...cors });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(lastStatus || { state: 'starting' }));
   } else {
-    res.writeHead(404, cors); res.end('not found');
+    res.writeHead(404); res.end('not found');
   }
 });
 
