@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [18, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Command line program
+        working-directory: cli
+        run: |
+          npm ci --ignore-scripts
+          npm test
+      - name: Live rooms
+        run: |
+          node app/public/heartbeat-detector.test.js
+          node app/public/retry-scheduler.test.js
+      - name: Research
+        run: |
+          node research/ormap-cells/ormap.test.js
+          node research/ormap-cells/adversarial-actor-reuse.test.js
+      - name: What npm would publish
+        working-directory: cli
+        run: npm pack --dry-run
